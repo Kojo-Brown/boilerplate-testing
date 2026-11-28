@@ -1094,6 +1094,11 @@ jobs:
           path: .lighthouseci/
           retention-days: 14
           if-no-files-found: ignore
+          # `.lighthouseci/` is a dot directory and the action excludes hidden
+          # files by default, so this upload has always produced an empty
+          # artifact. `ignore` is why it never said so. See
+          # `workflow-templates/hiddenArtifacts.ts`.
+          include-hidden-files: true
 
   # ---------------------------------------------------------------------------
   # Test impact

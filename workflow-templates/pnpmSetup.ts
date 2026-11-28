@@ -71,6 +71,8 @@ const STEP_START = /^(\s*)-\s+(\w+):\s*(.*)$/
 const KEY_LINE = /^(\s*)([\w.-]+):\s*(.*)$/
 // An inline flow mapping: `with: { version: "10" }`.
 const INLINE_PAIR = /([\w.-]+)\s*:\s*("[^"]*"|'[^']*'|[^,}]+)/g
+// A block scalar indicator introducing a multi-line value: `path: |`.
+const BLOCK_SCALAR = /^[|>][+-]?$/
 
 function indentOf(line: string): number {
   return line.length - line.trimStart().length
@@ -169,7 +171,35 @@ export function parseUsesSteps(content: string, file: string): UsesStep[] {
 
             const pair = KEY_LINE.exec(input)
             const [, , inputKey, inputValue = ''] = pair ?? []
-            if (inputKey !== undefined) inputs[inputKey] = unquote(inputValue)
+            if (inputKey === undefined) continue
+
+            // A block scalar (`path: |`) carries its value on the following
+            // more-indented lines rather than on the key's own line. Without
+            // this the value would read as a bare `|` and the entries under it
+            // would be dropped on the floor — and a multi-entry `path:` is
+            // exactly how an artifact upload names more than one directory,
+            // so `hiddenArtifacts.ts` would be blind to the case it exists to
+            // catch. The lines are joined with `\n`, which is what a literal
+            // block scalar means; a folded one (`>`) is close enough for the
+            // entry-per-line values this repository writes, and no workflow
+            // here uses one.
+            if (BLOCK_SCALAR.test(inputValue.trim())) {
+              const keyIndent = indentOf(input)
+              const collected: string[] = []
+              let scan = w + 1
+              for (; scan < lines.length; scan += 1) {
+                const continuation = lines[scan]
+                if (continuation === undefined) break
+                if (continuation.trim() === '') continue
+                if (indentOf(continuation) <= keyIndent) break
+                collected.push(continuation.trim())
+              }
+              inputs[inputKey] = collected.join('\n')
+              w = scan - 1
+              continue
+            }
+
+            inputs[inputKey] = unquote(inputValue)
           }
         }
       }

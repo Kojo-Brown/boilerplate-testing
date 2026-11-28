@@ -142,6 +142,12 @@ jobs:
             .flake/
           retention-days: 90
           if-no-files-found: error
+          # `.flake/` is a dot directory and hidden files are excluded by
+          # default. `if-no-files-found: error` does not catch it here, because
+          # `quarantine-results/` matches and satisfies the check on its own —
+          # so the attempt records, the half a flake rate is computed from,
+          # were dropped from the artifact in silence.
+          include-hidden-files: true
 
   # -------------------------------------------------------------------------
   # Playwright quarantine — runs tests tagged @flaky in their title.
