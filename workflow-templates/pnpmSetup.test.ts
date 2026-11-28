@@ -103,6 +103,66 @@ describe('parseUsesSteps', () => {
     })
   })
 
+  // Block scalars are read for `hiddenArtifacts.ts`, which audits `path:` —
+  // an input whose multi-entry form is a `|` block. A parser that stopped at
+  // `key: value` recorded the value as a bare `|` and dropped every entry.
+  it('reads a `|` block scalar as its lines, not as a bare `|`', () => {
+    const yaml = [
+      '      - uses: actions/upload-artifact@v7',
+      '        with:',
+      '          path: |',
+      '            quarantine-results/',
+      '            .flake/',
+    ].join('\n')
+    expect(parseUsesSteps(yaml, 'flake.yml')[0]?.with).toEqual({
+      path: 'quarantine-results/\n.flake/',
+    })
+  })
+
+  it('ends a block scalar at the next key at the same indent', () => {
+    const yaml = [
+      '      - uses: actions/upload-artifact@v7',
+      '        with:',
+      '          path: |',
+      '            dist/',
+      '          retention-days: 90',
+      '          if-no-files-found: error',
+    ].join('\n')
+    expect(parseUsesSteps(yaml, 'flake.yml')[0]?.with).toEqual({
+      path: 'dist/',
+      'retention-days': '90',
+      'if-no-files-found': 'error',
+    })
+  })
+
+  it('ends a block scalar at the next step', () => {
+    const yaml = [
+      '      - uses: actions/upload-artifact@v7',
+      '        with:',
+      '          path: |',
+      '            dist/',
+      '      - name: Setup pnpm',
+      '        uses: pnpm/action-setup@v6',
+    ].join('\n')
+
+    const steps = parseUsesSteps(yaml, 'ci.yml')
+    expect(steps).toHaveLength(2)
+    expect(steps[0]?.with).toEqual({ path: 'dist/' })
+    expect(steps[1]?.action).toBe('pnpm/action-setup')
+  })
+
+  it('reads the other block scalar indicators', () => {
+    for (const indicator of ['|', '|-', '|+', '>', '>-']) {
+      const yaml = [
+        '      - uses: actions/upload-artifact@v7',
+        '        with:',
+        `          path: ${indicator}`,
+        '            .flake/',
+      ].join('\n')
+      expect(parseUsesSteps(yaml, 'f.yml')[0]?.with['path']).toBe('.flake/')
+    }
+  })
+
   it('does not leak one step’s `with:` into the next step', () => {
     const yaml = [
       '      - name: Setup pnpm',

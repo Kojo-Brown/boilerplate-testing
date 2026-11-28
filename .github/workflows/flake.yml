@@ -116,6 +116,13 @@ jobs:
           path: .flake/
           retention-days: 90
           if-no-files-found: error
+          # `.flake/` is a dot directory, and the action excludes hidden files
+          # by default — so it matched the directory, discarded every file in
+          # it, and reported "No files were found with the provided path",
+          # which reads like a directory that was never written. It had been:
+          # the dashboard step above reads its contents immediately before
+          # this. `workflow-templates/hiddenArtifacts.ts` audits the rule.
+          include-hidden-files: true
 
       - name: Upload quarantine report
         if: always()
